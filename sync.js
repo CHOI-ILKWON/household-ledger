@@ -103,12 +103,16 @@ const LedgerSync = (() => {
    const unchanged=()=>ready()&&raw===localStorage.getItem(KEY)&&raw===stringify(S)&&get('auth')?.uid===a.uid;
    if(!unchanged())return;
    if(!b){
-     if(!remote && local.settings.sampleLoaded){
-       status('샘플 데이터가 있는 기기에서는 첫 업로드를 할 수 없습니다.');return;
+     if(!remote && (!local.txns.length || (local.settings.sampleLoaded && ['대출 A','대출 B','생활비 통장'].every(name=>local.assets.some(x=>x.name===name))))){
+       status('빈 기록이나 기본 예시입니다. 원본 휴대폰에서 먼저 연결하세요.');return;
+     }
+     if(!remote && local.settings.sampleLoaded &&
+       prompt('원본 휴대폰인지 확인하세요. 이 기기 거래 '+local.txns.length+'건을 올리려면 건수만 입력하세요.')!==String(local.txns.length)){
+       status('첫 연결 취소 · 기기 기록 유지');return;
      }
      const question=remote?'서버의 '+remote.txns.length+'건으로 이 기기의 '+local.txns.length+'건을 교체할까요? 기존 기록은 이 기기에 별도 보관됩니다.':
        '이 기기의 '+local.txns.length+'건을 최초 원본으로 비공개 서버에 올릴까요? 실제 기록이 있는 휴대폰에서만 진행하세요.';
-     if(!confirm(question))return;
+     if(!confirm(question)){status('첫 연결 취소 · 기기 기록 유지');return;}
      put('backup',local);
    }
    const next=b?merge(b.doc,local,remote):(remote||local);
@@ -118,13 +122,16 @@ const LedgerSync = (() => {
      if(!row||row.rev!==rev+1)throw Error('다른 기기에서 저장 중 · 다음 확인 때 재시도');
      rev=row.rev;
    }
-   if(!unchanged())return;
+   if(!unchanged()){
+     if(!b && !remote && get('auth')?.uid===a.uid)put('base',{uid:a.uid,rev,doc:next});
+     return;
+   }
    if(!equal(next,local)){
      put('backup',local);
      localStorage.setItem(KEY,stringify(next));last=stringify(next);S=next;
      applyTheme();ui.sub=null;go('home');
    }
-   if(b?.rev!==rev)put('base',{uid:a.uid,rev,doc:next});
+   if(b?.rev!==rev){put('base',{uid:a.uid,rev,doc:next});if(!b && ui.tab==='settings')render();}
    status('확인 완료 · '+new Date().toLocaleTimeString('ko-KR')+' · '+next.txns.length+'건');
  }
  async function run(first=false){
