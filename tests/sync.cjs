@@ -15,7 +15,7 @@ let server, offline=false, posts=0;
 function device(seed){
  const m=new Map([['local',JSON.stringify(seed)],['ledger.private.v1.auth',JSON.stringify({uid:'test',expires:1e12})]]);
  const ctx={S:seed,KEY:'local',localStorage:{getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v)},
- document:{getElementById(){return {set textContent(t){if(process.env.DEBUG)console.log(t)}}},querySelector(){return null},addEventListener(){}},confirm:()=>true,
+ document:{getElementById(){return {set textContent(t){if(process.env.DEBUG)console.log(t)}}},querySelector(){return null},addEventListener(){}},prompt:()=>String(seed.txns.length),confirm:()=>true,
  ACTS:{},navigator:{},AbortSignal,setInterval(){},addEventListener(){},applyTheme(){},ui:{},go(){},
  fetch:async(url,{method,body})=>{
    if(offline)throw Error('offline');
@@ -30,7 +30,11 @@ function device(seed){
  return {sync:ctx.ACTS.syncNow,edit:s=>{ctx.S=s;m.set('local',JSON.stringify(s));vm.runInNewContext('LedgerSync.changed()',Object.assign(ctx,{setTimeout(){},clearTimeout(){}}))},read:()=>ctx.S};
 }
 (async()=>{
- const phone=device(doc(a)), pc=device(doc(c));
+ const sample=doc(a);sample.settings.sampleLoaded=true;
+ sample.assets=['대출 A','대출 B','생활비 통장'].map(name=>({id:name,name}));
+ await device(sample).sync();assert.equal(posts,0);
+ const original=doc(a);original.settings.sampleLoaded=true;
+ const phone=device(original), pc=device(doc(c));
  await phone.sync();await pc.sync();assert.equal(pc.read().txns[0].id,'a');
  phone.edit(doc(paid));pc.edit(doc(a,b));await phone.sync();await pc.sync();await phone.sync();
  assert.equal(phone.read().txns.length,2);assert.equal(pc.read().txns[0].assetId,'cash');
