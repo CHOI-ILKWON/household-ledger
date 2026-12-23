@@ -1,7 +1,7 @@
 'use strict';
 // Configure only the project URL and publishable (never secret) key.
 const LedgerSync = (() => {
- const url = '', key = '';
+ const url = 'https://uslxvhjygphbmeymrghz.supabase.co', key = 'sb_publishable_NIK5V40mVOZrMvZ3MByocw_bqSqjflN';
  const prefix = 'ledger.private.v1.';
  const stringify = JSON.stringify;
  const equal = (a,b) => stringify(a) === stringify(b);
