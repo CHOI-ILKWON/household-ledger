@@ -198,6 +198,7 @@ const ACTS = {
     download(`가계부_${todayStr()}.csv`, '﻿'+head+rows, 'text/csv');
   },
   importJson: ()=>{
+    if(typeof LedgerSync!=="undefined" && !LedgerSync.guard())return;
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = '.json,application/json';
     inp.onchange = () => {
@@ -208,6 +209,7 @@ const ACTS = {
           const d = JSON.parse(rd.result);
           if(!d.assets || !d.txns) throw 0;
           if(!confirm('현재 데이터를 덮어씁니다. 계속할까요?')) return;
+          if(typeof LedgerSync!=="undefined" && !LedgerSync.guard())return;
           S = d; save(); applyTheme(); ui.sub=null; go('home');
           alert('복원했습니다.');
         }catch(e){ alert('올바른 백업 파일이 아닙니다.'); }
@@ -217,12 +219,14 @@ const ACTS = {
     inp.click();
   },
   clearTxns: ()=>{
+    if(typeof LedgerSync!=="undefined" && !LedgerSync.guard())return;
     if(!confirm(`내역 ${S.txns.length}건을 모두 삭제할까요? 자산과 분류는 유지됩니다.`)) return;
     S.txns = []; S.settings.sampleLoaded = false; save(); render();
   },
   resetAll: ()=>{
+    if(typeof LedgerSync!=="undefined" && !LedgerSync.guard())return;
     if(!confirm('모든 데이터를 지우고 처음 상태로 되돌립니다. 계속할까요?')) return;
-    localStorage.removeItem(KEY); load(); ui.sub=null; go('home');
+    localStorage.removeItem(KEY); if(typeof LedgerSync!=="undefined") LedgerSync.changed(); load(); ui.sub=null; go('home');
   },
 
   /* AI 분석 */

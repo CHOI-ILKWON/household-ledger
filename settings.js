@@ -82,6 +82,7 @@ function renderSettings(){
   </div>
 
   <div class="section">
+    ${typeof LedgerSync!=="undefined"?LedgerSync.panel():""}
     <div class="section-title">데이터 · 내역 ${S.txns.length}건</div>
     <div class="card">
       <div class="row tap" data-act="exportJson"><div class="row-main"><div class="row-title">백업 내보내기 (JSON)</div></div><div class="chev">›</div></div>
@@ -89,12 +90,12 @@ function renderSettings(){
       <div class="row tap" data-act="exportCsv"><div class="row-main"><div class="row-title">엑셀용 CSV 내보내기</div></div><div class="chev">›</div></div>
     </div>
     <div class="card">
-      <div class="row tap" data-act="clearTxns"><div class="row-main"><div class="row-title c-living">샘플 내역 전체 삭제</div>
+      <div class="row tap" data-act="clearTxns"><div class="row-main"><div class="row-title c-living">거래 내역 전체 삭제</div>
         <div class="row-sub">자산·분류는 그대로 두고 내역만 지웁니다</div></div></div>
       <div class="row tap" data-act="resetAll"><div class="row-main"><div class="row-title c-living">전체 초기화</div></div></div>
     </div>
   </div>
-  <div class="hint" style="padding:12px 16px 0">데이터는 이 브라우저에만 저장됩니다. 기기 변경 전에 반드시 백업하세요.</div>
+  <div class="hint" style="padding:12px 16px 0">기기 변경 전 동기화 상태를 확인하고 JSON 백업을 보관하세요.</div>
   <div style="height:32px"></div>`;
 }
 

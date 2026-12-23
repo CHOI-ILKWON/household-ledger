@@ -197,7 +197,13 @@ function load(){
   if(fresh) save();
   applyTheme();
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ alert('저장 공간이 부족합니다. 설정에서 백업 후 정리해 주세요.'); } }
+function save(){ try{
+  if(typeof LedgerSync!=="undefined" && !LedgerSync.canSave()){
+    alert("다른 탭의 변경을 보호하기 위해 저장하지 않았습니다. 새로고침하세요.");return;
+  }
+  localStorage.setItem(KEY,JSON.stringify(S));
+  if(typeof LedgerSync!=="undefined") LedgerSync.changed();
+ }catch(e){ alert('저장 공간이 부족합니다. 설정에서 백업 후 정리해 주세요.'); } }
 function applyTheme(){
   const t = S.settings.theme || 'auto';
   if(t === 'auto') document.documentElement.removeAttribute('data-theme');
