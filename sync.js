@@ -1,0 +1,184 @@
+'use strict';
+// Configure only the project URL and publishable (never secret) key.
+const LedgerSync = (() => {
+ const url = '', key = '';
+ const prefix = 'ledger.private.v1.';
+ const stringify = JSON.stringify;
+ const equal = (a,b) => stringify(a) === stringify(b);
+ function validate(doc){
+   for(const k of ['assets','categories','groups','txns']){
+     const list = doc[k];
+     if(!Array.isArray(list) || list.some(x=>!x?.id) ||
+       new Set(list.map(x=>x.id)).size !== list.length) throw Error('항목 ID를 확인해 주세요.');
+   }
+   if(!doc.settings || !doc.assets.length) throw Error('가계부 형식을 확인해 주세요.');
+   return doc;
+ }
+ function merge(base,local,remote){
+   const pick = (a,b,c)=>{
+     if(equal(a,b)) return c;
+     if(equal(a,c)||equal(b,c)) return b;
+     throw Error('같은 항목이 양쪽에서 변경됐습니다. 원본을 보관하고 충돌 항목을 확인하세요.');
+   };
+   if(equal(base,remote))return validate(local);
+   if(equal(base,local))return validate(remote);
+   const out = Object.create(null);
+   for(const k of new Set([...Object.keys(base),...Object.keys(local),...Object.keys(remote)])){
+     if(['assets','categories','groups','txns'].includes(k)){
+       const maps = [base,local,remote].map(s=>new Map(s[k].map(x=>[x.id,x])));
+       const ids = new Set([...maps[2].keys(),...maps[1].keys(),...maps[0].keys()]);
+       out[k]=Array.from(ids,id=>pick(...maps.map(m=>m.get(id)))).filter(Boolean);
+     }else out[k]=pick(base[k],local[k],remote[k]);
+   }
+   for(const k of ['assetId','toAssetId','categoryId']){
+     const collection=k==='categoryId'?'categories':'assets';
+     const removed=new Set(base[collection].filter(x=>!out[collection].some(y=>y.id===x.id)).map(x=>x.id));
+     if(out.txns.some(t=>removed.has(t[k]))) throw Error('삭제된 항목에 연결된 거래가 있습니다.');
+   }
+   return validate(out);
+ }
+ if(typeof document==='undefined') return {merge,validate};
+ const get=k=>JSON.parse(localStorage.getItem(prefix+k)||'null');
+ const put=(k,v)=>localStorage.setItem(prefix+k,stringify(v));
+ let busy=false,timer,blocked=false;
+ let last=localStorage.getItem(KEY);
+ function state(){
+   if(!url || !key) return '연결 준비 중 · 이 브라우저에만 저장';
+   if(!get('auth')) return '로그인 필요 · 기기에 기록 유지';
+   if(!get('base')) return '첫 연결 대기';
+   return '자동 동기화 사용 중';
+ }
+ let message=state();
+ function status(t){
+   message=t;
+   const el=document.getElementById('sync-note');
+   if(el)el.textContent=t;
+ }
+ function changed(){
+   last=localStorage.getItem(KEY);
+   if(get('auth') && get('base')){
+     status('변경 사항 전송 대기');
+     clearTimeout(timer);timer=setTimeout(run,900);
+   }
+ }
+ function guard(){
+   if(!get('base')&&!busy)return true;
+   alert('동기화 해제 후에만 복원이나 초기화를 할 수 있습니다.');return false;
+ }
+ async function auth(mode,data){
+   const r=await fetch(url+'/auth/v1/token?grant_type='+mode,{
+     method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:stringify(data)});
+   if(!r.ok)throw Error('로그인을 확인해 주세요.');
+   const a=await r.json();
+   if(get('base') && get('base').uid!==a.user.id)throw Error('기존 계정으로 로그인해 주세요.');
+   const v={uid:a.user.id,access:a.access_token,refresh:a.refresh_token,expires:a.expires_at};
+   put('auth',v);return v;
+ }
+ async function request(a,query,body,method='GET'){
+   const r=await fetch(url+'/rest/v1/ledger_sync?'+query,{
+     method,cache:'no-store',signal:AbortSignal.timeout(20000),
+     headers:{apikey:key,Authorization:'Bearer '+a.access,'Content-Type':'application/json',Prefer:'return=representation'},
+     body:body&&stringify(body)});
+   if(!r.ok)throw Error(r.status===401?'재로그인이 필요합니다.':'서버 저장 또는 조회 실패 · 원본 유지');
+   return (await r.json())[0];
+ }
+ function ready(){
+   return !document.hidden && !document.querySelector('#modal-root .backdrop,dialog[open],input:focus,textarea:focus,select:focus');
+ }
+ async function tick(first){
+   let a=get('auth'), b=get('base');
+   if(!a || (!b&&!first) || !ready() || blocked)return;
+   if(a.expires*1000<Date.now()+60000)a=await auth('refresh_token',{refresh_token:a.refresh});
+   if(b && b.uid!==a.uid)throw Error('계정 불일치');
+   const raw=localStorage.getItem(KEY);
+   if(raw!==last || raw!==stringify(S))throw Error('다른 탭 또는 저장 오류를 확인한 뒤 새로고침하세요.');
+   const local=validate(JSON.parse(raw));
+   const head=await request(a,'select=rev');
+   if(b && (!head || head.rev<b.rev))throw Error('서버 이전 버전 감지 · 동기화 중단');
+   let rev=head?.rev||0, remote=b?.doc;
+   if(head && rev!==b?.rev){
+     const row=await request(a,'select=rev,snapshot');
+     rev=row.rev;remote=validate(JSON.parse(row.snapshot));
+   }
+   const unchanged=()=>ready()&&raw===localStorage.getItem(KEY)&&raw===stringify(S)&&get('auth')?.uid===a.uid;
+   if(!unchanged())return;
+   if(!b){
+     if(!remote && local.settings.sampleLoaded){
+       status('샘플 데이터가 있는 기기에서는 첫 업로드를 할 수 없습니다.');return;
+     }
+     const question=remote?'서버의 '+remote.txns.length+'건으로 이 기기의 '+local.txns.length+'건을 교체할까요? 기존 기록은 이 기기에 별도 보관됩니다.':
+       '이 기기의 '+local.txns.length+'건을 최초 원본으로 비공개 서버에 올릴까요? 실제 기록이 있는 휴대폰에서만 진행하세요.';
+     if(!confirm(question))return;
+     put('backup',local);
+   }
+   const next=b?merge(b.doc,local,remote):(remote||local);
+   if(!equal(next,remote)){
+     const row=await request(a,rev?'rev=eq.'+rev+'&select=rev':'select=rev',
+       {rev:rev+1,snapshot:stringify(next)},rev?'PATCH':'POST');
+     if(!row||row.rev!==rev+1)throw Error('다른 기기에서 저장 중 · 다음 확인 때 재시도');
+     rev=row.rev;
+   }
+   if(!unchanged())return;
+   if(!equal(next,local)){
+     put('backup',local);
+     localStorage.setItem(KEY,stringify(next));last=stringify(next);S=next;
+     applyTheme();ui.sub=null;go('home');
+   }
+   if(b?.rev!==rev)put('base',{uid:a.uid,rev,doc:next});
+   status('확인 완료 · '+new Date().toLocaleTimeString('ko-KR')+' · '+next.txns.length+'건');
+ }
+ async function run(first=false){
+   if(busy||!url||!key||blocked)return;
+   busy=true;
+   try{
+     if(navigator.locks)await navigator.locks.request(prefix,()=>tick(first===true));
+     else await tick(first===true);
+   }catch(e){status('미동기화 · '+e.message);}
+   finally{busy=false;}
+ }
+
+ function panel(){
+   const row=(act,label)=>'<button type="button" class="row tap" style="width:100%;font:inherit;color:inherit;background:transparent;border:0" data-act="'+act+'">'+label+'</button>';
+   return '<div class="section-title">기기 동기화</div><div class="card"><div id="sync-note" class="hint" role="status" style="padding:14px">'+esc(message)+'</div>'+
+     (url&&key?(get('auth')?row('syncNow','지금 확인'):'')+row('syncLogin',get('auth')?'다시 로그인':'개인 계정 로그인'):'')+
+     (get('backup')?row('syncBackup','직전 기기 기록 내보내기'):'')+
+     (get('auth')||get('base')?row('syncStop','이 기기 연결 해제'):'')+'</div>';
+ }
+ function login(){
+   if(busy||!url||!key)return;
+   const d=document.createElement('dialog');
+   d.style.cssText='border:none;border-radius:18px;max-width:85vw';
+   d.innerHTML='<form style="display:grid;gap:14px"><strong>가계부 전용 계정</strong><label>이메일<br><input type="email" required autocomplete="username"></label><label>비밀번호<br><input type="password" required autocomplete="current-password"></label><small>개인 기기에서만 연결하세요. 연결을 해제해도 기기 기록은 남습니다.</small><button>로그인</button><button type="button">취소</button></form>';
+   document.body.append(d);d.onclose=()=>d.remove();d.querySelector('[type=button]').onclick=()=>d.close();
+   d.querySelector('form').onsubmit=async e=>{
+     e.preventDefault();if(busy)return;
+     const [email,password]=d.querySelectorAll('input');
+     const data={email:email.value.trim(),password:password.value};d.close();busy=true;
+     try{await auth('password',data);status(state());render();}
+     catch(err){status(err.message);return;}
+     finally{busy=false;}
+     await run(true);
+   };
+   d.showModal();
+ }
+ function init(){
+   ACTS.syncLogin=login;
+   ACTS.syncNow=()=>run(true);
+   ACTS.syncBackup=()=>download('ledger-before-sync.json',stringify(get('backup')),'application/json');
+   ACTS.syncStop=()=>{
+     if(busy||!confirm('이 기기 연결만 해제할까요? 서버와 이 기기의 기록은 남습니다.'))return;
+     for(const k of ['auth','base'])localStorage.removeItem(prefix+k);
+     status(state());render();
+   };
+   if(!url||!key)return;
+   addEventListener('storage',e=>{
+     if(e.key===KEY || e.key===prefix+'base'){
+       blocked=true;status('다른 탭에서 변경됨 · 새로고침 필요');
+     }
+   });
+   addEventListener('online',run);
+   document.addEventListener('visibilitychange',run);
+   setInterval(run,60000);if(get("base"))run();
+ }
+ return {init,panel,guard,changed,canSave:()=>!blocked&&last===localStorage.getItem(KEY)};
+})();
