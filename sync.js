@@ -175,7 +175,7 @@ const LedgerSync = (() => {
    if(!a||blocked||get('base')?.uid!==a.uid){alert('기기 동기화 로그인을 확인하세요.');return;}
    const d=document.createElement('dialog');
    d.style.cssText='width:min(88vw,430px);border:0;border-radius:16px;line-height:1.6';
-   d.innerHTML='<strong>현대카드 알림 접수함</strong><p>최근 30건 · 등록된 승인은 지출에 포함됩니다. 처음 보는 가맹점은 분류 후 등록하세요. 같은 날 같은 금액은 중복 확인을 위해 보류합니다.</p><div role="status"></div><hr><button>연결 설정</button> <button>키 해제</button> <button>닫기</button><section></section>';
+   d.innerHTML='<strong>현대카드 알림 접수함</strong><p>최근 30건 · 등록된 승인은 지출에 포함됩니다. 분류 규칙이 없는 가맹점은 생활비 카드의 미분류로 자동 등록됩니다. 홈에서 건별로 수정하세요. 같은 날 같은 금액은 중복 확인을 위해 보류합니다.</p><div role="status"></div><hr><button>연결 설정</button> <button>키 해제</button> <button>닫기</button><section></section>';
    const [setup,stop,close]=d.querySelectorAll('button'),note=d.querySelector('div'),box=d.querySelector('section');
    document.body.append(d);d.onclose=()=>d.remove();close.onclick=()=>d.close();d.showModal();
    async function rpc(name,body){
