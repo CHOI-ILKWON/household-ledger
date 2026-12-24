@@ -175,7 +175,7 @@ const LedgerSync = (() => {
    if(!a||blocked||get('base')?.uid!==a.uid){alert('기기 동기화 로그인을 확인하세요.');return;}
    const d=document.createElement('dialog');
    d.style.cssText='width:min(88vw,430px);border:0;border-radius:16px;line-height:1.6';
-   d.innerHTML='<strong>현대카드 알림 접수함</strong><p>최근 30건 · 가계부 지출 합계에는 포함되지 않습니다.</p><div role="status"></div><hr><button>연결 설정</button> <button>키 해제</button> <button>닫기</button><section></section>';
+   d.innerHTML='<strong>현대카드 알림 접수함</strong><p>최근 30건 · 등록된 승인은 지출에 포함됩니다. 처음 보는 가맹점은 분류 후 등록하세요. 같은 날 같은 금액은 중복 확인을 위해 보류합니다.</p><div role="status"></div><hr><button>연결 설정</button> <button>키 해제</button> <button>닫기</button><section></section>';
    const [setup,stop,close]=d.querySelectorAll('button'),note=d.querySelector('div'),box=d.querySelector('section');
    document.body.append(d);d.onclose=()=>d.remove();close.onclick=()=>d.close();d.showModal();
    async function rpc(name,body){
@@ -200,8 +200,28 @@ const LedgerSync = (() => {
    };
    stop.onclick=async()=>{if(!confirm('이 계정의 단축어 접수 키를 해제할까요?'))return;
      try{await rpc('ledger_pair',{p_key:'off'});box.textContent='키 해제 완료'}catch{box.textContent='해제 실패'}};
-   try{const rows=await rpc('ledger_recent',{});note.textContent=rows.length?'':'접수된 내역이 없습니다.';
-     for(const r of rows){const p=document.createElement('p');p.textContent=r.stamp+' '+r.merchant+' '+Number(r.amount).toLocaleString('ko-KR')+'원';note.append(p)}
+   try{const rows=await rpc('ledger_receipts',{});note.textContent=rows.length?'':'접수된 내역이 없습니다.';
+     for(const r of rows){const p=document.createElement('p');p.textContent=r.stamp+' '+r.merchant+' '+Number(r.amount).toLocaleString('ko-KR')+'원';note.append(p);
+       p.style.cssText='border-top:1px solid #aaa;padding-top:12px;overflow-wrap:anywhere';
+       const label=document.createElement('strong');label.style.display='block';label.textContent=r.posted?'등록 완료':'확인 필요';p.prepend(label);
+       if(r.posted)continue;
+       const fields=document.createElement('div');
+       fields.innerHTML='<select aria-label="카드"><option value="living">생활비 카드</option><option value="event">이벤트 카드</option></select> <select aria-label="항목"><option value="">항목 선택</option></select><br><label><input type="checkbox"> 다음부터 이 가맹점 자동 등록</label><br><button type="button">가계부 등록</button>';
+       const [bucket,cat]=fields.querySelectorAll('select'),btn=fields.querySelector('button');
+       for(const c of S.categories.filter(c=>c.type==='expense'&&!c.archived))cat.add(new Option(c.name,c.id));
+       for(const el of fields.querySelectorAll('button,select'))el.style.cssText='font-size:16px;padding:7px;border:1px solid #888;border-radius:8px;margin:4px 0;color:#111;background:white';
+       btn.onclick=async()=>{
+         if(!cat.value){alert('지출 항목을 선택하세요.');return}
+         btn.disabled=true;
+         try{
+           const result=await rpc('ledger_classify',{p_stamp:r.stamp,p_merchant:r.merchant,p_amount:r.amount,p_bucket:bucket.value,p_category:cat.value,p_remember:fields.querySelector('input').checked});
+           if(result==='posted'){d.close();await run(true);return}
+           alert(result==='review'?'등록 보류 · 같은 날 같은 금액의 지출과 카드 설정을 확인하세요.':'이미 처리된 내역인지 접수함을 다시 확인하세요.');
+         }catch{alert('접수함을 다시 열어 등록 여부를 확인하세요.')}
+         finally{btn.disabled=false}
+       };
+       note.append(fields);
+     }
    }catch{note.textContent='조회 실패 · 동기화 로그인을 확인하세요.'}
  }
  function init(){
