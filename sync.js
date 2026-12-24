@@ -147,7 +147,7 @@ const LedgerSync = (() => {
  function panel(){
    const row=(act,label)=>'<button type="button" class="row tap" style="width:100%;font:inherit;color:inherit;background:transparent;border:0" data-act="'+act+'">'+label+'</button>';
    return '<div class="section-title">기기 동기화</div><div class="card"><div id="sync-note" class="hint" role="status" style="padding:14px">'+esc(message)+'</div>'+
-     (url&&key?(get('auth')?row('syncNow','지금 확인'):'')+row('syncLogin',get('auth')?'다시 로그인':'개인 계정 로그인'):'')+
+     (url&&key?(get('auth')?row('syncNow','지금 확인')+row('cardPanel','현대카드 알림 접수함'):'')+row('syncLogin',get('auth')?'다시 로그인':'개인 계정 로그인'):'')+
      (get('backup')?row('syncBackup','직전 기기 기록 내보내기'):'')+
      (get('auth')||get('base')?row('syncStop','이 기기 연결 해제'):'')+'</div>';
  }
@@ -168,7 +168,44 @@ const LedgerSync = (() => {
    };
    d.showModal();
  }
+ async function cardPanel(){
+   if(busy)return;
+   await run(true);
+   const a=get('auth');
+   if(!a||blocked||get('base')?.uid!==a.uid){alert('기기 동기화 로그인을 확인하세요.');return;}
+   const d=document.createElement('dialog');
+   d.style.cssText='width:min(88vw,430px);border:0;border-radius:16px;line-height:1.6';
+   d.innerHTML='<strong>현대카드 알림 접수함</strong><p>최근 30건 · 가계부 지출 합계에는 포함되지 않습니다.</p><div role="status"></div><hr><button>연결 설정</button> <button>키 해제</button> <button>닫기</button><section></section>';
+   const [setup,stop,close]=d.querySelectorAll('button'),note=d.querySelector('div'),box=d.querySelector('section');
+   document.body.append(d);d.onclose=()=>d.remove();close.onclick=()=>d.close();d.showModal();
+   async function rpc(name,body){
+     const r=await fetch(url+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+a.access,'Content-Type':'application/json'},body:stringify(body),cache:'no-store',signal:AbortSignal.timeout(15000)});
+     if(!r.ok)throw Error();return r.json();
+   }
+   function field(label,value){
+     const p=document.createElement('p'),b=document.createElement('button');
+     b.textContent=label+' 복사';b.onclick=async()=>{try{await navigator.clipboard.writeText(value);b.textContent=label+' 복사됨'}catch{prompt(label,value)}};
+     p.append(b);box.append(p);
+   }
+   setup.onclick=async()=>{
+     if(!confirm('새 접수 키를 발급할까요? 기존 단축어의 키는 작동을 멈춥니다.'))return;
+     setup.disabled=stop.disabled=true;box.replaceChildren();
+     try{
+       const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
+       await rpc('ledger_pair',{p_key:token});
+       box.textContent='URL 콘텐츠 가져오기 · POST · JSON. 키는 창을 닫기 전에 단축어에만 복사하세요. p_text에는 알림 텍스트 변수를 넣으세요.';
+       field('URL',url+'/rest/v1/rpc/hyundai_inbox');field('헤더 apikey',key);field('본문 p_key',token);
+     }catch{box.textContent='발급 상태를 확인할 수 없습니다. 다시 연결하세요.'}
+     finally{setup.disabled=stop.disabled=false}
+   };
+   stop.onclick=async()=>{if(!confirm('이 계정의 단축어 접수 키를 해제할까요?'))return;
+     try{await rpc('ledger_pair',{p_key:'off'});box.textContent='키 해제 완료'}catch{box.textContent='해제 실패'}};
+   try{const rows=await rpc('ledger_recent',{});note.textContent=rows.length?'':'접수된 내역이 없습니다.';
+     for(const r of rows){const p=document.createElement('p');p.textContent=r.stamp+' '+r.merchant+' '+Number(r.amount).toLocaleString('ko-KR')+'원';note.append(p)}
+   }catch{note.textContent='조회 실패 · 동기화 로그인을 확인하세요.'}
+ }
  function init(){
+   ACTS.cardPanel=cardPanel;
    ACTS.syncLogin=login;
    ACTS.syncNow=()=>run(true);
    ACTS.syncBackup=()=>download('ledger-before-sync.json',stringify(get('backup')),'application/json');
