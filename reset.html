@@ -1,0 +1,29 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><title>가계부 비밀번호 재설정</title>
+<style>body{background:#f3f6fa;color:#182536;font:16px/1.6 system-ui;margin:8vh auto;padding:18px;max-width:390px}main{background:white;border-radius:22px;padding:26px}h1{font-size:23px}input,button{box-sizing:border-box;width:100%;font:inherit;padding:12px;border:1px solid #ccd5de;border-radius:10px;margin:5px 0 16px}button{background:#145dc4;color:white;font-weight:bold}button:disabled{opacity:.6}a{color:#145dc4}</style>
+<main><strong>나의 가계부</strong><h1>비밀번호 재설정</h1><p id="msg" role="status"></p>
+<form id="send" method="post" hidden><label>가계부 가입 이메일<input type="email" required autocomplete="email"></label><button>복구 메일 보내기</button></form>
+<form id="change" method="post" hidden><label>새 비밀번호 (12자 이상)<input type="password" required minlength="12" autocomplete="new-password"></label><label>새 비밀번호 확인<input type="password" required minlength="12" autocomplete="new-password"></label><button>비밀번호 저장</button></form><a href="./index.html">가계부 열기</a></main>
+<script>
+(()=>{
+ const url = 'https://uslxvhjygphbmeymrghz.supabase.co', key = 'sb_publishable_NIK5V40mVOZrMvZ3MByocw_bqSqjflN';
+const p=new URLSearchParams(location.hash.slice(1)), token=p.get('type')==='recovery'&&p.get('access_token');
+history.replaceState(null,'',location.pathname);
+const send=document.querySelector('#send'),change=document.querySelector('#change'),msg=document.querySelector('#msg');
+const headers={apikey:key,'Content-Type':'application/json'};
+send.hidden=!!token;change.hidden=!token;
+msg.textContent=token?'본인이 요청한 경우에만 새 비밀번호를 입력하세요.':p.has('error')?'링크가 만료되었거나 유효하지 않습니다. 다시 요청해 주세요.':'가입한 이메일로 재설정 링크를 보내드립니다.';
+for(const form of [send,change])form.onsubmit=async e=>{
+ e.preventDefault();
+ const btn=form.querySelector('button'),[a,b]=form.querySelectorAll('input');
+ if(btn.disabled)return;
+ if(token&&a.value!==b.value){msg.textContent='비밀번호가 서로 다릅니다.';return}
+ btn.disabled=true;msg.textContent='처리 중입니다…';
+ try{
+ const r=await fetch(url+'/auth/v1/'+(token?'user':'recover?redirect_to='+encodeURIComponent('https://choi-ilkwon.github.io/household-ledger/reset.html')),{method:token?'PUT':'POST',headers:token?{...headers,Authorization:'Bearer '+token}:headers,body:JSON.stringify(token?{password:a.value}:{email:a.value.trim()}),redirect:'error',signal:AbortSignal.timeout(20000)});
+ if(!r.ok){msg.textContent=r.status===429?'잠시 후 다시 시도하세요.':token?'변경하지 못했습니다. 다른 비밀번호를 시도하거나 새 링크를 요청하세요.':'메일 요청에 실패했습니다. 잠시 후 다시 시도하세요.';return}
+ form.reset();form.hidden=true;
+ msg.textContent=token?'변경했습니다. 가계부 설정에서 새 비밀번호로 로그인하세요.':'요청을 접수했습니다. 가입한 이메일의 받은편지함과 스팸함을 확인하세요.';
+ }catch{msg.textContent='서버 응답을 확인하지 못했습니다. 연결을 확인해 주세요.'}finally{btn.disabled=false}
+};
+})();
+</script></html>
