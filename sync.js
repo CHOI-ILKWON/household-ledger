@@ -155,7 +155,7 @@ const LedgerSync = (() => {
    if(busy||!url||!key)return;
    const d=document.createElement('dialog');
    d.style.cssText='border:none;border-radius:18px;max-width:85vw';
-   d.innerHTML='<form style="display:grid;gap:14px"><strong>가계부 전용 계정</strong><label>이메일<br><input type="email" required autocomplete="username"></label><label>비밀번호<br><input type="password" required autocomplete="current-password"></label><small>개인 기기에서만 연결하세요. 연결을 해제해도 기기 기록은 남습니다.</small><button>로그인</button><button type="button">취소</button></form>';
+   d.innerHTML='<form style="display:grid;gap:14px"><strong>가계부 전용 계정</strong><label>이메일<br><input type="email" required autocomplete="username"></label><label>비밀번호<br><input type="password" required autocomplete="current-password"></label><small>개인 기기에서만 연결하세요. 연결을 해제해도 기기 기록은 남습니다.</small><button>로그인</button><a href="./reset.html">비밀번호 찾기</a><button type="button">취소</button></form>';
    document.body.append(d);d.onclose=()=>d.remove();d.querySelector('[type=button]').onclick=()=>d.close();
    d.querySelector('form').onsubmit=async e=>{
      e.preventDefault();if(busy)return;
